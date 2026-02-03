@@ -1,178 +1,370 @@
-# Repository Guidelines
+# OpenClaw Repository Guidelines
 
-- Repo: https://github.com/openclaw/openclaw
-- GitHub issues/comments/PR comments: use literal multiline strings or `-F - <<'EOF'` (or $'...') for real newlines; never embed "\\n".
+This document provides comprehensive guidance for AI assistants working with the OpenClaw codebase.
 
-## Project Structure & Module Organization
+- **Repository:** https://github.com/openclaw/openclaw
+- **Docs:** https://docs.openclaw.ai
+- **Current Version:** 2026.2.2 (see `package.json`)
 
-- Source code: `src/` (CLI wiring in `src/cli`, commands in `src/commands`, web provider in `src/provider-web.ts`, infra in `src/infra`, media pipeline in `src/media`).
-- Tests: colocated `*.test.ts`.
-- Docs: `docs/` (images, queue, Pi config). Built output lives in `dist/`.
-- Plugins/extensions: live under `extensions/*` (workspace packages). Keep plugin-only deps in the extension `package.json`; do not add them to the root `package.json` unless core uses them.
-- Plugins: install runs `npm install --omit=dev` in plugin dir; runtime deps must live in `dependencies`. Avoid `workspace:*` in `dependencies` (npm install breaks); put `openclaw` in `devDependencies` or `peerDependencies` instead (runtime resolves `openclaw/plugin-sdk` via jiti alias).
-- Installers served from `https://openclaw.ai/*`: live in the sibling repo `../openclaw.ai` (`public/install.sh`, `public/install-cli.sh`, `public/install.ps1`).
-- Messaging channels: always consider **all** built-in + extension channels when refactoring shared logic (routing, allowlists, pairing, command gating, onboarding, docs).
-  - Core channel docs: `docs/channels/`
-  - Core channel code: `src/telegram`, `src/discord`, `src/slack`, `src/signal`, `src/imessage`, `src/web` (WhatsApp web), `src/channels`, `src/routing`
-  - Extensions (channel plugins): `extensions/*` (e.g. `extensions/msteams`, `extensions/matrix`, `extensions/zalo`, `extensions/zalouser`, `extensions/voice-call`)
-- When adding channels/extensions/apps/docs, review `.github/labeler.yml` for label coverage.
+## Project Overview
 
-## Docs Linking (Mintlify)
+OpenClaw is a WhatsApp gateway CLI built on Baileys web with a Pi RPC agent. It provides:
+- Multi-channel messaging gateway (WhatsApp, Telegram, Discord, Slack, Signal, iMessage, Matrix, and more)
+- AI agent integration with multiple model providers (Anthropic, OpenAI, Google, Bedrock, OpenRouter, etc.)
+- Native apps for macOS, iOS, and Android
+- Web UI control interface
+- Plugin/extension architecture
 
-- Docs are hosted on Mintlify (docs.openclaw.ai).
-- Internal doc links in `docs/**/*.md`: root-relative, no `.md`/`.mdx` (example: `[Config](/configuration)`).
-- Section cross-references: use anchors on root-relative paths (example: `[Hooks](/configuration#hooks)`).
-- Doc headings and anchors: avoid em dashes and apostrophes in headings because they break Mintlify anchor links.
-- When Peter asks for links, reply with full `https://docs.openclaw.ai/...` URLs (not root-relative).
-- When you touch docs, end the reply with the `https://docs.openclaw.ai/...` URLs you referenced.
-- README (GitHub): keep absolute docs URLs (`https://docs.openclaw.ai/...`) so links work on GitHub.
-- Docs content must be generic: no personal device names/hostnames/paths; use placeholders like `user@gateway-host` and “gateway host”.
+## Project Structure
 
-## exe.dev VM ops (general)
+```
+openclaw/
+├── src/                    # Core TypeScript source code
+│   ├── acp/               # Agent Client Protocol implementation
+│   ├── agents/            # AI agent logic, auth profiles, tools, sessions
+│   ├── auto-reply/        # Auto-reply message handling
+│   ├── browser/           # Browser automation (Playwright)
+│   ├── canvas-host/       # Canvas/A2UI hosting
+│   ├── channels/          # Channel abstraction layer
+│   ├── cli/               # CLI wiring and utilities
+│   ├── commands/          # CLI command implementations
+│   ├── config/            # Configuration management
+│   ├── cron/              # Scheduled job handling
+│   ├── daemon/            # Background daemon processes
+│   ├── discord/           # Discord channel integration
+│   ├── gateway/           # Gateway server (HTTP/WebSocket/mDNS)
+│   ├── hooks/             # Hook system for extensibility
+│   ├── imessage/          # iMessage channel integration
+│   ├── infra/             # Infrastructure utilities (HTTP, SSRF, etc.)
+│   ├── line/              # LINE channel integration
+│   ├── media/             # Media processing pipeline
+│   ├── media-understanding/ # Media analysis (vision, audio, PDF)
+│   ├── memory/            # Workspace memory (QMD backend)
+│   ├── pairing/           # Device pairing logic
+│   ├── plugin-sdk/        # Plugin SDK exports
+│   ├── plugins/           # Plugin loading and management
+│   ├── providers/         # Model provider integrations
+│   ├── routing/           # Message routing logic
+│   ├── sessions/          # Session management
+│   ├── signal/            # Signal channel integration
+│   ├── slack/             # Slack channel integration
+│   ├── telegram/          # Telegram channel integration
+│   ├── terminal/          # Terminal utilities (tables, colors, palette)
+│   └── ...
+├── apps/                   # Native applications
+│   ├── android/           # Android app (Kotlin/Jetpack Compose)
+│   ├── ios/               # iOS app (SwiftUI)
+│   ├── macos/             # macOS menubar app (SwiftUI)
+│   └── shared/            # Shared Swift code (OpenClawKit)
+├── extensions/            # Plugin extensions (workspace packages)
+│   ├── bluebubbles/       # BlueBubbles iMessage bridge
+│   ├── discord/           # Discord channel plugin
+│   ├── googlechat/        # Google Chat integration
+│   ├── line/              # LINE messaging
+│   ├── lobster/           # Lobster tool
+│   ├── matrix/            # Matrix protocol
+│   ├── mattermost/        # Mattermost integration
+│   ├── msteams/           # Microsoft Teams
+│   ├── nextcloud-talk/    # Nextcloud Talk
+│   ├── nostr/             # Nostr protocol
+│   ├── signal/            # Signal messenger
+│   ├── slack/             # Slack workspace
+│   ├── telegram/          # Telegram bot
+│   ├── tlon/              # Tlon/Urbit
+│   ├── twitch/            # Twitch chat
+│   ├── voice-call/        # Voice call (Telnyx/Twilio)
+│   ├── whatsapp/          # WhatsApp Web
+│   ├── zalo/              # Zalo OA
+│   ├── zalouser/          # Zalo user
+│   └── ...                # Auth plugins, memory backends, diagnostics
+├── ui/                     # Web UI (Lit + TypeScript)
+│   ├── src/ui/            # UI components and controllers
+│   └── src/styles/        # CSS styles
+├── docs/                   # Mintlify documentation
+├── scripts/               # Build/dev/release scripts
+├── Swabble/               # Voice wake word Swift library (submodule)
+├── skills/                # Built-in agent skills
+└── dist/                  # Build output
+```
 
-- Access: stable path is `ssh exe.dev` then `ssh vm-name` (assume SSH key already set).
-- SSH flaky: use exe.dev web terminal or Shelley (web agent); keep a tmux session for long ops.
-- Update: `sudo npm i -g openclaw@latest` (global install needs root on `/usr/lib/node_modules`).
-- Config: use `openclaw config set ...`; ensure `gateway.mode=local` is set.
-- Discord: store raw token only (no `DISCORD_BOT_TOKEN=` prefix).
-- Restart: stop old gateway and run:
-  `pkill -9 -f openclaw-gateway || true; nohup openclaw gateway run --bind loopback --port 18789 --force > /tmp/openclaw-gateway.log 2>&1 &`
-- Verify: `openclaw channels status --probe`, `ss -ltnp | rg 18789`, `tail -n 120 /tmp/openclaw-gateway.log`.
+## Development Commands
 
-## Build, Test, and Development Commands
+### Setup
+```bash
+pnpm install              # Install dependencies (preferred)
+bun install               # Alternative: Bun install
+prek install              # Install pre-commit hooks (runs CI checks)
+```
 
-- Runtime baseline: Node **22+** (keep Node + Bun paths working).
-- Install deps: `pnpm install`
-- Pre-commit hooks: `prek install` (runs same checks as CI)
-- Also supported: `bun install` (keep `pnpm-lock.yaml` + Bun patching in sync when touching deps/patches).
-- Prefer Bun for TypeScript execution (scripts, dev, tests): `bun <file.ts>` / `bunx <tool>`.
-- Run CLI in dev: `pnpm openclaw ...` (bun) or `pnpm dev`.
-- Node remains supported for running built output (`dist/*`) and production installs.
-- Mac packaging (dev): `scripts/package-mac-app.sh` defaults to current arch. Release checklist: `docs/platforms/mac/release.md`.
-- Type-check/build: `pnpm build`
-- Lint/format: `pnpm check`
-- Tests: `pnpm test` (vitest); coverage: `pnpm test:coverage`
+### Build & Check
+```bash
+pnpm build                # Type-check + build (tsdown)
+pnpm check                # Run tsgo + lint + format checks
+pnpm lint                 # Oxlint type-aware linting
+pnpm format               # Oxfmt format check
+pnpm lint:fix             # Auto-fix lint + format issues
+```
 
-## Coding Style & Naming Conventions
+### Testing
+```bash
+pnpm test                 # Run unit tests (vitest, parallel)
+pnpm test:coverage        # Run tests with V8 coverage
+pnpm test:watch           # Watch mode
+pnpm test:e2e             # End-to-end tests
+pnpm test:live            # Live tests (requires API keys)
+pnpm test:docker:all      # All Docker-based tests
+```
 
-- Language: TypeScript (ESM). Prefer strict typing; avoid `any`.
-- Formatting/linting via Oxlint and Oxfmt; run `pnpm check` before commits.
-- Add brief code comments for tricky or non-obvious logic.
-- Keep files concise; extract helpers instead of “V2” copies. Use existing patterns for CLI options and dependency injection via `createDefaultDeps`.
-- Aim to keep files under ~700 LOC; guideline only (not a hard guardrail). Split/refactor when it improves clarity or testability.
-- Naming: use **OpenClaw** for product/app/docs headings; use `openclaw` for CLI command, package/binary, paths, and config keys.
+### Development
+```bash
+pnpm openclaw ...         # Run CLI in dev mode
+pnpm dev                  # Alternative dev runner
+pnpm gateway:dev          # Run gateway in dev mode
+pnpm tui                  # Run terminal UI
+pnpm ui:dev               # Run web UI dev server
+```
 
-## Release Channels (Naming)
+### Native Apps
+```bash
+pnpm mac:package          # Build macOS app
+pnpm mac:open             # Open built macOS app
+pnpm ios:build            # Build iOS app
+pnpm ios:open             # Open iOS Xcode project
+pnpm android:run          # Build and run Android app
+```
 
-- stable: tagged releases only (e.g. `vYYYY.M.D`), npm dist-tag `latest`.
-- beta: prerelease tags `vYYYY.M.D-beta.N`, npm dist-tag `beta` (may ship without macOS app).
-- dev: moving head on `main` (no tag; git checkout main).
+## Runtime Requirements
+
+- **Node.js:** 22+ (required)
+- **Package Manager:** pnpm 10.23.0 (corepack managed)
+- **Alternative Runtime:** Bun supported for dev/test execution
+- **Production:** Node runs built output (`dist/*`)
+
+## Coding Conventions
+
+### TypeScript
+- ESM modules (`"type": "module"`)
+- Strict mode enabled
+- Prefer strict typing; avoid `any`
+- Target: ES2023
+- Module resolution: NodeNext
+
+### File Organization
+- Tests colocated as `*.test.ts`
+- E2E tests as `*.e2e.test.ts`
+- Live tests as `*.live.test.ts`
+- Keep files under ~500-700 LOC; split when improving clarity
+
+### Naming
+- **Product/Docs:** OpenClaw (capitalized)
+- **CLI/Package/Paths:** openclaw (lowercase)
+- Config keys: `openclaw.*` prefix
+
+### Code Style
+- Formatting: Oxfmt (`.oxfmtrc.jsonc`)
+- Linting: Oxlint type-aware (`.oxlintrc.json`)
+- Add brief comments for tricky/non-obvious logic
+- Use existing patterns for CLI options via `createDefaultDeps`
 
 ## Testing Guidelines
 
-- Framework: Vitest with V8 coverage thresholds (70% lines/branches/functions/statements).
-- Naming: match source names with `*.test.ts`; e2e in `*.e2e.test.ts`.
-- Run `pnpm test` (or `pnpm test:coverage`) before pushing when you touch logic.
-- Do not set test workers above 16; tried already.
-- Live tests (real keys): `CLAWDBOT_LIVE_TEST=1 pnpm test:live` (OpenClaw-only) or `LIVE=1 pnpm test:live` (includes provider live tests). Docker: `pnpm test:docker:live-models`, `pnpm test:docker:live-gateway`. Onboarding Docker E2E: `pnpm test:docker:onboard`.
-- Full kit + what’s covered: `docs/testing.md`.
-- Pure test additions/fixes generally do **not** need a changelog entry unless they alter user-facing behavior or the user asks for one.
-- Mobile: before using a simulator, check for connected real devices (iOS + Android) and prefer them when available.
+- **Framework:** Vitest with V8 coverage
+- **Thresholds:** 70% lines/functions/statements, 55% branches
+- **Workers:** Max 16 locally; 2-3 in CI
+- **Timeout:** 120s test, 120-180s hooks
 
-## Commit & Pull Request Guidelines
+### Test Types
+```bash
+OPENCLAW_LIVE_TEST=1 pnpm test:live   # OpenClaw live tests
+LIVE=1 pnpm test:live                  # Include provider live tests
+```
 
-- Create commits with `scripts/committer "<msg>" <file...>`; avoid manual `git add`/`git commit` so staging stays scoped.
-- Follow concise, action-oriented commit messages (e.g., `CLI: add verbose flag to send`).
-- Group related changes; avoid bundling unrelated refactors.
-- Changelog workflow: keep latest released version at top (no `Unreleased`); after publishing, bump version and start a new top section.
-- PRs should summarize scope, note testing performed, and mention any user-facing changes or new flags.
-- PR review flow: when given a PR link, review via `gh pr view`/`gh pr diff` and do **not** change branches.
-- PR review calls: prefer a single `gh pr view --json ...` to batch metadata/comments; run `gh pr diff` only when needed.
-- Before starting a review when a GH Issue/PR is pasted: run `git pull`; if there are local changes or unpushed commits, stop and alert the user before reviewing.
-- Goal: merge PRs. Prefer **rebase** when commits are clean; **squash** when history is messy.
-- PR merge flow: create a temp branch from `main`, merge the PR branch into it (prefer squash unless commit history is important; use rebase/merge when it is). Always try to merge the PR unless it’s truly difficult, then use another approach. If we squash, add the PR author as a co-contributor. Apply fixes, add changelog entry (include PR # + thanks), run full gate before the final commit, commit, merge back to `main`, delete the temp branch, and end on `main`.
-- If you review a PR and later do work on it, land via merge/squash (no direct-main commits) and always add the PR author as a co-contributor.
-- When working on a PR: add a changelog entry with the PR number and thank the contributor.
-- When working on an issue: reference the issue in the changelog entry.
-- When merging a PR: leave a PR comment that explains exactly what we did and include the SHA hashes.
-- When merging a PR from a new contributor: add their avatar to the README “Thanks to all clawtributors” thumbnail list.
-- After merging a PR: run `bun scripts/update-clawtributors.ts` if the contributor is missing, then commit the regenerated README.
+### Device Testing
+- Prefer connected real devices over simulators
+- Check `adb devices` / Xcode devices before simulator use
 
-## Shorthand Commands
+## Plugin/Extension Development
 
-- `sync`: if working tree is dirty, commit all changes (pick a sensible Conventional Commit message), then `git pull --rebase`; if rebase conflicts and cannot resolve, stop; otherwise `git push`.
+### Structure
+Extensions live under `extensions/*` as workspace packages:
+```
+extensions/my-plugin/
+├── package.json           # Plugin deps (runtime in dependencies)
+├── openclaw.plugin.json   # Plugin manifest
+├── index.ts               # Entry point
+└── src/                   # Source files
+```
 
-### PR Workflow (Review vs Land)
+### Key Rules
+- Plugin-only deps stay in extension `package.json`
+- Runtime deps must be in `dependencies` (not `devDependencies`)
+- Avoid `workspace:*` in `dependencies` (breaks npm install)
+- Put `openclaw` in `devDependencies` or `peerDependencies`
+- Runtime resolves `openclaw/plugin-sdk` via jiti alias
 
-- **Review mode (PR link only):** read `gh pr view/diff`; **do not** switch branches; **do not** change code.
-- **Landing mode:** create an integration branch from `main`, bring in PR commits (**prefer rebase** for linear history; **merge allowed** when complexity/conflicts make it safer), apply fixes, add changelog (+ thanks + PR #), run full gate **locally before committing** (`pnpm build && pnpm check && pnpm test`), commit, merge back to `main`, then `git switch main` (never stay on a topic branch after landing). Important: contributor needs to be in git graph after this!
+## Git & PR Workflow
 
-## Security & Configuration Tips
+### Commits
+```bash
+scripts/committer "<msg>" <file...>   # Scoped commits
+```
+- Concise, action-oriented messages (e.g., `CLI: add verbose flag`)
+- Group related changes; avoid bundling unrelated refactors
 
-- Web provider stores creds at `~/.openclaw/credentials/`; rerun `openclaw login` if logged out.
-- Pi sessions live under `~/.openclaw/sessions/` by default; the base directory is not configurable.
-- Environment variables: see `~/.profile`.
-- Never commit or publish real phone numbers, videos, or live configuration values. Use obviously fake placeholders in docs, tests, and examples.
-- Release flow: always read `docs/reference/RELEASING.md` and `docs/platforms/mac/release.md` before any release work; do not ask routine questions once those docs answer them.
+### PR Review (read-only)
+```bash
+gh pr view <number>                    # View PR details
+gh pr diff <number>                    # View diff
+```
+- Do NOT switch branches during review
+- Do NOT modify code during review
 
-## Troubleshooting
+### PR Landing
+1. Create temp branch from `main`
+2. Merge PR (prefer rebase; squash if messy history)
+3. Apply fixes, add changelog entry (PR # + thanks)
+4. Run full gate: `pnpm build && pnpm check && pnpm test`
+5. Commit and merge back to `main`
+6. Delete temp branch, stay on `main`
+7. Add new contributors to README clawtributors list
 
-- Rebrand/migration issues or legacy config/service warnings: run `openclaw doctor` (see `docs/gateway/doctor.md`).
+### Changelog
+- Keep latest released version at top (no "Unreleased" section)
+- After publishing: bump version, start new section
+- Pure test changes don't need changelog unless user-facing
+
+## Documentation (Mintlify)
+
+- Hosted at: https://docs.openclaw.ai
+- Source: `docs/` directory
+
+### Link Formats
+- **Internal (docs):** Root-relative, no extension: `[Config](/configuration)`
+- **Anchors:** `[Hooks](/configuration#hooks)`
+- **README/External:** Full URL: `https://docs.openclaw.ai/...`
+
+### Style
+- Avoid em dashes and apostrophes in headings (breaks anchors)
+- Use generic placeholders (no personal device names/paths)
+- End replies with full URLs when touching docs
+
+## Security Guidelines
+
+- Guard against SSRF (block private/localhost, DNS pinning)
+- Validate file paths against sandbox root
+- Sanitize user input to prevent path traversal
+- Block LD*/DYLD* env overrides for host exec
+- Never commit real phone numbers, credentials, or live config values
+- Use obviously fake placeholders in docs/tests
+
+## Channel Development
+
+When adding or modifying channels, update ALL surfaces:
+- Core channel code: `src/telegram`, `src/discord`, etc.
+- Extension plugins: `extensions/*`
+- Docs: `docs/channels/`
+- Onboarding flows
+- macOS/iOS/Android apps (if applicable)
+- Web UI channel list
+- `.github/labeler.yml` for PR labels
+
+## Version Locations
+
+When updating versions, check all locations:
+- `package.json` (CLI version)
+- `apps/android/app/build.gradle.kts` (versionName/versionCode)
+- `apps/ios/Sources/Info.plist` (CFBundleShortVersionString/CFBundleVersion)
+- `apps/macos/Sources/OpenClaw/Resources/Info.plist`
+- `docs/install/updating.md` (pinned npm version)
 
 ## Agent-Specific Notes
 
-- Vocabulary: "makeup" = "mac app".
-- Never edit `node_modules` (global/Homebrew/npm/git installs too). Updates overwrite. Skill notes go in `tools.md` or `AGENTS.md`.
-- Signal: "update fly" => `fly ssh console -a flawd-bot -C "bash -lc 'cd /data/clawd/openclaw && git pull --rebase origin main'"` then `fly machines restart e825232f34d058 -a flawd-bot`.
-- When working on a GitHub Issue or PR, print the full URL at the end of the task.
-- When answering questions, respond with high-confidence answers only: verify in code; do not guess.
-- Never update the Carbon dependency.
-- Any dependency with `pnpm.patchedDependencies` must use an exact version (no `^`/`~`).
-- Patching dependencies (pnpm patches, overrides, or vendored changes) requires explicit approval; do not do this by default.
-- CLI progress: use `src/cli/progress.ts` (`osc-progress` + `@clack/prompts` spinner); don’t hand-roll spinners/bars.
-- Status output: keep tables + ANSI-safe wrapping (`src/terminal/table.ts`); `status --all` = read-only/pasteable, `status --deep` = probes.
-- Gateway currently runs only as the menubar app; there is no separate LaunchAgent/helper label installed. Restart via the OpenClaw Mac app or `scripts/restart-mac.sh`; to verify/kill use `launchctl print gui/$UID | grep openclaw` rather than assuming a fixed label. **When debugging on macOS, start/stop the gateway via the app, not ad-hoc tmux sessions; kill any temporary tunnels before handoff.**
-- macOS logs: use `./scripts/clawlog.sh` to query unified logs for the OpenClaw subsystem; it supports follow/tail/category filters and expects passwordless sudo for `/usr/bin/log`.
-- If shared guardrails are available locally, review them; otherwise follow this repo's guidance.
-- SwiftUI state management (iOS/macOS): prefer the `Observation` framework (`@Observable`, `@Bindable`) over `ObservableObject`/`@StateObject`; don’t introduce new `ObservableObject` unless required for compatibility, and migrate existing usages when touching related code.
-- Connection providers: when adding a new connection, update every UI surface and docs (macOS app, web UI, mobile if applicable, onboarding/overview docs) and add matching status + configuration forms so provider lists and settings stay in sync.
-- Version locations: `package.json` (CLI), `apps/android/app/build.gradle.kts` (versionName/versionCode), `apps/ios/Sources/Info.plist` + `apps/ios/Tests/Info.plist` (CFBundleShortVersionString/CFBundleVersion), `apps/macos/Sources/OpenClaw/Resources/Info.plist` (CFBundleShortVersionString/CFBundleVersion), `docs/install/updating.md` (pinned npm version), `docs/platforms/mac/release.md` (APP_VERSION/APP_BUILD examples), Peekaboo Xcode projects/Info.plists (MARKETING_VERSION/CURRENT_PROJECT_VERSION).
-- **Restart apps:** “restart iOS/Android apps” means rebuild (recompile/install) and relaunch, not just kill/launch.
-- **Device checks:** before testing, verify connected real devices (iOS/Android) before reaching for simulators/emulators.
-- iOS Team ID lookup: `security find-identity -p codesigning -v` → use Apple Development (…) TEAMID. Fallback: `defaults read com.apple.dt.Xcode IDEProvisioningTeamIdentifiers`.
-- A2UI bundle hash: `src/canvas-host/a2ui/.bundle.hash` is auto-generated; ignore unexpected changes, and only regenerate via `pnpm canvas:a2ui:bundle` (or `scripts/bundle-a2ui.sh`) when needed. Commit the hash as a separate commit.
-- Release signing/notary keys are managed outside the repo; follow internal release docs.
-- Notary auth env vars (`APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_API_KEY_P8`) are expected in your environment (per internal release docs).
-- **Multi-agent safety:** do **not** create/apply/drop `git stash` entries unless explicitly requested (this includes `git pull --rebase --autostash`). Assume other agents may be working; keep unrelated WIP untouched and avoid cross-cutting state changes.
-- **Multi-agent safety:** when the user says "push", you may `git pull --rebase` to integrate latest changes (never discard other agents' work). When the user says "commit", scope to your changes only. When the user says "commit all", commit everything in grouped chunks.
-- **Multi-agent safety:** do **not** create/remove/modify `git worktree` checkouts (or edit `.worktrees/*`) unless explicitly requested.
-- **Multi-agent safety:** do **not** switch branches / check out a different branch unless explicitly requested.
-- **Multi-agent safety:** running multiple agents is OK as long as each agent has its own session.
-- **Multi-agent safety:** when you see unrecognized files, keep going; focus on your changes and commit only those.
-- Lint/format churn:
-  - If staged+unstaged diffs are formatting-only, auto-resolve without asking.
-  - If commit/push already requested, auto-stage and include formatting-only follow-ups in the same commit (or a tiny follow-up commit if needed), no extra confirmation.
-  - Only ask when changes are semantic (logic/data/behavior).
-- Lobster seam: use the shared CLI palette in `src/terminal/palette.ts` (no hardcoded colors); apply palette to onboarding/config prompts and other TTY UI output as needed.
-- **Multi-agent safety:** focus reports on your edits; avoid guard-rail disclaimers unless truly blocked; when multiple agents touch the same file, continue if safe; end with a brief “other files present” note only if relevant.
-- Bug investigations: read source code of relevant npm dependencies and all related local code before concluding; aim for high-confidence root cause.
-- Code style: add brief comments for tricky logic; keep files under ~500 LOC when feasible (split/refactor as needed).
-- Tool schema guardrails (google-antigravity): avoid `Type.Union` in tool input schemas; no `anyOf`/`oneOf`/`allOf`. Use `stringEnum`/`optionalStringEnum` (Type.Unsafe enum) for string lists, and `Type.Optional(...)` instead of `... | null`. Keep top-level tool schema as `type: "object"` with `properties`.
-- Tool schema guardrails: avoid raw `format` property names in tool schemas; some validators treat `format` as a reserved keyword and reject the schema.
-- When asked to open a “session” file, open the Pi session logs under `~/.openclaw/agents/<agentId>/sessions/*.jsonl` (use the `agent=<id>` value in the Runtime line of the system prompt; newest unless a specific ID is given), not the default `sessions.json`. If logs are needed from another machine, SSH via Tailscale and read the same path there.
-- Do not rebuild the macOS app over SSH; rebuilds must be run directly on the Mac.
-- Never send streaming/partial replies to external messaging surfaces (WhatsApp, Telegram); only final replies should be delivered there. Streaming/tool events may still go to internal UIs/control channel.
-- Voice wake forwarding tips:
-  - Command template should stay `openclaw-mac agent --message "${text}" --thinking low`; `VoiceWakeForwarder` already shell-escapes `${text}`. Don’t add extra quotes.
-  - launchd PATH is minimal; ensure the app’s launch agent PATH includes standard system paths plus your pnpm bin (typically `$HOME/Library/pnpm`) so `pnpm`/`openclaw` binaries resolve when invoked via `openclaw-mac`.
-- For manual `openclaw message send` messages that include `!`, use the heredoc pattern noted below to avoid the Bash tool’s escaping.
-- Release guardrails: do not change version numbers without operator’s explicit consent; always ask permission before running any npm publish/release step.
+### Safety
+- Never edit `node_modules` (any install method)
+- Never update the Carbon dependency
+- Patched dependencies must use exact versions (no `^`/`~`)
+- Patching deps requires explicit approval
 
-## NPM + 1Password (publish/verify)
+### Multi-Agent Safety
+- Do NOT create/apply/drop git stash entries
+- Do NOT switch branches unless explicitly requested
+- Do NOT modify git worktrees unless explicitly requested
+- When "push": may `git pull --rebase` to integrate
+- When "commit": scope to your changes only
+- Focus on your edits; note "other files present" only if relevant
 
-- Use the 1password skill; all `op` commands must run inside a fresh tmux session.
-- Sign in: `eval "$(op signin --account my.1password.com)"` (app unlocked + integration on).
-- OTP: `op read 'op://Private/Npmjs/one-time password?attribute=otp'`.
-- Publish: `npm publish --access public --otp="<otp>"` (run from the package dir).
-- Verify without local npmrc side effects: `npm view <pkg> version --userconfig "$(mktemp)"`.
-- Kill the tmux session after publish.
+### macOS Development
+- Gateway runs as menubar app (no separate LaunchAgent)
+- Restart via OpenClaw app or `scripts/restart-mac.sh`
+- Logs: `./scripts/clawlog.sh`
+- Do NOT rebuild macOS app over SSH
+
+### SwiftUI Guidelines
+- Prefer `Observation` framework (`@Observable`, `@Bindable`)
+- Avoid introducing new `ObservableObject`/`@StateObject`
+- Migrate existing usages when touching related code
+
+### Tool Schema Guidelines
+- Avoid `Type.Union` in tool input schemas
+- No `anyOf`/`oneOf`/`allOf`
+- Use `stringEnum`/`optionalStringEnum` for string lists
+- Use `Type.Optional(...)` instead of `... | null`
+- Avoid raw `format` property names (reserved keyword)
+
+### CLI Development
+- Progress: use `src/cli/progress.ts` (osc-progress + @clack/prompts)
+- Tables: use `src/terminal/table.ts` (ANSI-safe wrapping)
+- Colors: use `src/terminal/palette.ts` (shared CLI palette)
+
+### Release Flow
+- Read `docs/reference/RELEASING.md` and `docs/platforms/mac/release.md`
+- Do NOT change version numbers without explicit consent
+- Always ask permission before npm publish/release steps
+
+## Troubleshooting
+
+- Migration/rebrand issues: `openclaw doctor`
+- Gateway logs: `tail /tmp/openclaw-gateway.log`
+- macOS logs: `./scripts/clawlog.sh`
+- Verify gateway: `openclaw channels status --probe`
+
+## NPM Publishing (1Password)
+
+```bash
+# Run in fresh tmux session
+eval "$(op signin --account my.1password.com)"
+op read 'op://Private/Npmjs/one-time password?attribute=otp'
+npm publish --access public --otp="<otp>"
+npm view <pkg> version --userconfig "$(mktemp)"  # Verify
+```
+
+## GitHub CLI Patterns
+
+```bash
+# Issues/PRs with multiline content
+gh issue create -F - <<'EOF'
+Multiline content here.
+No \\n escaping needed.
+EOF
+
+# PR comments
+gh pr comment <number> -F - <<'EOF'
+Comment content.
+EOF
+```
+
+## Key Dependencies
+
+| Package | Purpose |
+|---------|---------|
+| @whiskeysockets/baileys | WhatsApp Web protocol |
+| grammy | Telegram bot framework |
+| @buape/carbon | Discord bot framework |
+| @slack/bolt | Slack app framework |
+| @mariozechner/pi-* | Pi agent core/TUI |
+| hono | HTTP server framework |
+| playwright-core | Browser automation |
+| sharp | Image processing |
+| vitest | Test framework |
+| oxlint/oxfmt | Linting/formatting |
+| tsdown | TypeScript bundler |
